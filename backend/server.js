@@ -12,6 +12,10 @@ let writeQueue = Promise.resolve();
 
 app.use(express.json({ limit: '100kb' }));
 
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 async function loadNotes() {
   try {
     const stored = JSON.parse(await fs.readFile(dataFile, 'utf8'));
@@ -55,7 +59,11 @@ app.get('/api/notes', (req, res) => {
 });
 
 app.post('/api/notes', async (req, res) => {
-  const { title = '', content = '', category = 'Personal' } = req.body ?? {};
+  const body = req.body === undefined ? {} : req.body;
+  if (!isObject(body) || Object.keys(body).some((key) => !['title', 'content', 'category'].includes(key))) {
+    return res.status(400).json({ error: 'Provide only title, content, and category fields.' });
+  }
+  const { title = '', content = '', category = 'Personal' } = body;
   if (typeof title !== 'string' || typeof content !== 'string' || !categories.has(category)) {
     return res.status(400).json({ error: 'Title and content must be text, and category must be valid.' });
   }
@@ -80,8 +88,8 @@ app.patch('/api/notes/:id', async (req, res) => {
   if (!note) return res.status(404).json({ error: 'Note not found.' });
 
   const allowedFields = ['title', 'content', 'category', 'pinned'];
-  const changes = req.body ?? {};
-  if (Object.keys(changes).length === 0 || Object.keys(changes).some((key) => !allowedFields.includes(key))) {
+  const changes = req.body === undefined ? {} : req.body;
+  if (!isObject(changes) || Object.keys(changes).length === 0 || Object.keys(changes).some((key) => !allowedFields.includes(key))) {
     return res.status(400).json({ error: 'Provide one or more valid note fields to update.' });
   }
   if (
@@ -108,17 +116,25 @@ app.delete('/api/notes/:id', async (req, res) => {
 });
 
 app.use((error, req, res, next) => {
-  console.error(error);
   if (res.headersSent) return next(error);
-  res.status(500).json({ error: 'The request could not be completed.' });
+  const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 500
+    ? error.status
+    : 500;
+  if (status === 500) console.error(error);
+  const message = status === 400
+    ? 'Request body must be valid JSON.'
+    : status === 413
+      ? 'Request body exceeds the 100kb limit.'
+      : 'The request could not be completed.';
+  res.status(status).json({ error: message });
 });
 
 const loadPromise = loadNotes();
-loadPromise.catch((error) => {
+loadPromise.then(() => {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Notes API listening on port ${PORT}`);
+  });
+}).catch((error) => {
   console.error('Unable to load notes:', error);
   process.exitCode = 1;
-});
-
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Notes API listening on port ${PORT}`);
 });

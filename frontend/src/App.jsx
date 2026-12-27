@@ -4,13 +4,21 @@ import './App.css'
 const categories = ['Personal', 'Work', 'Ideas']
 
 async function request(path, options) {
-  const response = await fetch(`/api${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  })
+  let response
+  try {
+    response = await fetch(`/api${path}`, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    })
+  } catch {
+    throw new Error('Cannot reach the Notes API. Run `npm run dev` from the frontend folder to start both services.')
+  }
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
+    if (response.status === 502 || response.status === 503) {
+      throw new Error('The Notes API is unavailable. Restart the app with `npm run dev` from the frontend folder.')
+    }
     throw new Error(body.error || 'Something went wrong. Please try again.')
   }
 
