@@ -4,6 +4,12 @@ From the frontend directory, run `npm run dev` to start both the API and Vite fr
 
 To run either service separately, start the API from this directory with `npm start` and the frontend from `frontend/` with `npm run dev`. The API listens on port `3000` by default. Set `PORT` to change the port and `NOTES_FILE` to change where the JSON data file is stored.
 
+For production, the frontend Nginx container proxies `/api` requests to the `backend` service on the Compose network. Rebuild and restart both services from the repository root after deploying changes:
+
+```sh
+docker compose up --build -d
+```
+
 The API persists notes to `backend/data/notes.json` and exposes:
 
 | Method | Path | Description |
